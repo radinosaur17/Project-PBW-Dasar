@@ -1,13 +1,25 @@
-
 <?php
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+if (!isset($_SESSION['username'])) {
+    http_response_code(401);
+    exit('Unauthorized');
+}
+
 // memanggil koneksi database
-include "connection.php";
+require_once "connection.php";
 
 // mengambil keyword yang dikirim dari AJAX
 $keyword = $_POST['keyword'] ?? '';
 
-// query pencarian artikel
-$sql = "SELECT * FROM article
+// query pencarian artikel beserta daftar tag-nya
+$sql = "SELECT article.*,
+               (SELECT GROUP_CONCAT(tags.nama ORDER BY tags.nama SEPARATOR ', ')
+                FROM article_tags
+                JOIN tags ON tags.id = article_tags.tag_id
+                WHERE article_tags.article_id = article.id) AS daftar_tag
+        FROM article
         WHERE judul LIKE ?
         OR isi LIKE ?
         OR tanggal LIKE ?
@@ -45,6 +57,23 @@ while ($row = $hasil->fetch_assoc()) {
     // mengambil nama file gambar
     $gambar = basename($row["gambar"] ?? '');
     $gambarEsc = htmlspecialchars($gambar, ENT_QUOTES, 'UTF-8');
+
+    // hasil analisis AI atau isian manual
+    $moodRaw = (string) ($row["mood"] ?? '');
+    $mood = htmlspecialchars($moodRaw, ENT_QUOTES, 'UTF-8');
+    $suasana = htmlspecialchars((string) ($row["suasana"] ?? ''), ENT_QUOTES, 'UTF-8');
+    $ringkasanRaw = (string) ($row["ringkasan"] ?? '');
+    $ringkasan = htmlspecialchars($ringkasanRaw, ENT_QUOTES, 'UTF-8');
+    $cuplikan = htmlspecialchars(mb_strimwidth($ringkasanRaw, 0, 120, '...', 'UTF-8'), ENT_QUOTES, 'UTF-8');
+    $daftarTagRaw = (string) ($row["daftar_tag"] ?? '');
+    $daftarTag = htmlspecialchars($daftarTagRaw, ENT_QUOTES, 'UTF-8');
+    $aiStatus = htmlspecialchars((string) $row["ai_status"], ENT_QUOTES, 'UTF-8');
+    $aiStatusBadge = match ($row["ai_status"]) {
+        'sukses' => 'text-bg-success',
+        'manual' => 'text-bg-info',
+        'gagal'  => 'text-bg-danger',
+        default  => 'text-bg-secondary',
+    };
 
     // variabel untuk menampung hasil highlight
     $judul_tampil = $judul;
@@ -101,6 +130,24 @@ while ($row = $hasil->fetch_assoc()) {
         <strong><?= $judul_tampil ?></strong>
         <br>pada : <?= $tanggal_tampil ?>
         <br>oleh : <?= $username_tampil ?>
+
+        <div class="d-flex flex-wrap gap-1 mt-2">
+            <span class="badge <?= $aiStatusBadge ?>">AI: <?= $aiStatus ?></span>
+            <?php if ($mood !== ''): ?>
+                <span class="badge text-bg-light border">Mood: <?= $mood ?></span>
+            <?php endif; ?>
+            <?php if ($suasana !== ''): ?>
+                <span class="badge text-bg-light border">Suasana: <?= $suasana ?></span>
+            <?php endif; ?>
+        </div>
+
+        <?php if ($daftarTag !== ''): ?>
+            <small class="d-block mt-1">Tag: <?= $daftarTag ?></small>
+        <?php endif; ?>
+
+        <?php if ($cuplikan !== ''): ?>
+            <small class="d-block mt-1 text-muted">TL;DR: <?= $cuplikan ?></small>
+        <?php endif; ?>
     </td>
 
     <!-- Isi artikel -->
@@ -119,6 +166,14 @@ while ($row = $hasil->fetch_assoc()) {
 
     <!-- Kolom aksi -->
     <td>
+
+        <!-- Tombol Analisis AI -->
+        <button type="button"
+                class="badge rounded-pill text-bg-primary border-0 btn-analyze-article"
+                data-id="<?= $id ?>"
+                title="Analisis artikel dengan AI">
+            <i class="bi bi-stars"></i> Analisis AI
+        </button>
 
         <!-- Tombol Edit -->
         <a href="#" title="edit"
@@ -226,6 +281,52 @@ while ($row = $hasil->fetch_assoc()) {
                                        name="gambar_lama"
                                        value="<?= $gambarEsc ?>">
                             </div>
+
+                            <!-- Jalur manual / edit hasil AI -->
+                            <fieldset class="border-top pt-3">
+                                <legend class="fs-6 fw-semibold">Jalur Manual / Edit Hasil AI</legend>
+
+                                <div class="mb-3">
+                                    <label class="form-label" for="tags<?= $id ?>">Tag</label>
+                                    <input type="text"
+                                           class="form-control"
+                                           id="tags<?= $id ?>"
+                                           name="tags_manual"
+                                           placeholder="alam, pagi, foto"
+                                           value="<?= $daftarTag ?>">
+                                    <div class="form-text">Pisahkan dengan koma, maksimal 5 tag.</div>
+                                </div>
+
+                                <div class="mb-3">
+                                    <label class="form-label" for="mood<?= $id ?>">Mood</label>
+                                    <select class="form-select" id="mood<?= $id ?>" name="mood">
+                                        <option value="">Belum diisi</option>
+                                        <?php foreach (['positif', 'netral', 'negatif'] as $pilihan): ?>
+                                            <option value="<?= $pilihan ?>"<?= $moodRaw === $pilihan ? ' selected' : '' ?>><?= ucfirst($pilihan) ?></option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                </div>
+
+                                <div class="mb-3">
+                                    <label class="form-label" for="suasana<?= $id ?>">Suasana</label>
+                                    <input type="text"
+                                           class="form-control"
+                                           id="suasana<?= $id ?>"
+                                           name="suasana"
+                                           maxlength="30"
+                                           placeholder="tenang"
+                                           value="<?= $suasana ?>">
+                                </div>
+
+                                <div class="mb-3">
+                                    <label class="form-label" for="ringkasan<?= $id ?>">Ringkasan (TL;DR)</label>
+                                    <textarea class="form-control"
+                                              id="ringkasan<?= $id ?>"
+                                              name="ringkasan"
+                                              rows="3"
+                                              maxlength="400"><?= $ringkasan ?></textarea>
+                                </div>
+                            </fieldset>
 
                         </div>
 

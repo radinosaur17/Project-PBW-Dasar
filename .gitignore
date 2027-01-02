@@ -1,0 +1,11 @@
+# Folder instruksi internal & pembagian kerja AI (tidak di-push ke GitHub)
+doc/
+
+# File rahasia & API key (WAJIB di-ignore agar tidak bocor ke GitHub)
+.env
+config.local.php
+
+# Log, cache, & file sistem
+*.log
+.DS_Store
+Thumbs.db

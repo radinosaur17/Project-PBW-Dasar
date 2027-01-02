@@ -1,87 +1,70 @@
 <?php
-//memulai session atau melanjutkan session yang sudah ada
+// memulai session atau melanjutkan session yang sudah ada
 session_start();
 
-//menyertakan code dari file connection.php
-include "connection.php";
+// menyertakan code dari file connection.php
+require_once "connection.php";
 
-//check jika sudah ada user yang login arahkan ke halaman admin
+// check jika sudah ada user yang login arahkan ke halaman admin
 if (isset($_SESSION['username'])) {
     header("location:admin.php");
     exit;
 }
 
-//check apakah ada request dengan method POST yang dilakukan
-if ($_SERVER["REQUEST_METHOD"] == "POST") {
+$error_message = '';
+$username_value = '';
 
-    // ambil nilai input 
-    $userInput = $_POST['user'];
-    $passInput = $_POST['pass'];
+// check apakah ada request dengan method POST yang dilakukan
+if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
-    // Cek username kosong
-    if ($userInput == "") {
-        echo "Username tidak boleh kosong!";
-        exit; // hentikan proses
-    }
+    // ambil nilai input
+    $userInput = trim($_POST['user'] ?? '');
+    $passInput = $_POST['pass'] ?? '';
+    $username_value = $userInput;
 
-    // Cek password kosong
-    if ($passInput == "") {
-        echo "Password tidak boleh kosong!";
-        exit; // hentikan proses
-    }
-
-    //jika lolos semua validasi 
-	$username = $userInput; 
-    $password = md5($passInput); //menggunakan fungsi enkripsi md5 supaya sama dengan password  yang tersimpan di database
-
-    //prepared statement
-    $stmt = $conn->prepare("SELECT * 
-                            FROM user 
-                            WHERE username=? AND password=?");
-
-    //parameter binding 
-    $stmt->bind_param("ss", $username, $password);//username string dan password string
-        
-    //database executes the statement
-    $stmt->execute();
-        
-    //menampung hasil eksekusi
-    $hasil = $stmt->get_result();
-        
-    //mengambil baris dari hasil sebagai array asosiatif
-    $row = $hasil->fetch_array(MYSQLI_ASSOC);
-    
-    //jika lolos semua validasi 
-    //check apakah ada baris hasil data user yang cocok
-    if (!empty($row)) {
-        
-        //simpan username ke dalam session
-        $_SESSION["username"] = $username;
-
-        //jika berhasil, alihkan ke halaman admin
-        header("location:admin.php");
-        exit;
-
+    // Validasi input kosong
+    if ($userInput === '') {
+        $error_message = "Username tidak boleh kosong!";
+    } elseif ($passInput === '') {
+        $error_message = "Password tidak boleh kosong!";
     } else {
-        //jika data tidak ada (gagal), tetap di halaman login
-        header("location:login.php");
-        exit;
+        // prepared statement untuk mengambil hash password berdasarkan username
+        $stmt = $conn->prepare("SELECT id, username, password FROM user WHERE username = ? LIMIT 1");
+        if ($stmt) {
+            $stmt->bind_param("s", $userInput);
+            $stmt->execute();
+            $hasil = $stmt->get_result();
+            $row = $hasil->fetch_assoc();
+            $stmt->close();
+
+            // Verifikasi password menggunakan password_verify()
+            if ($row && password_verify($passInput, $row['password'])) {
+                session_regenerate_id(true);
+                $_SESSION['user_id'] = (int) $row['id'];
+                $_SESSION['username'] = $row['username'];
+
+                header("location:admin.php");
+                exit;
+            } else {
+                $error_message = "Username atau password salah.";
+            }
+        } else {
+            $error_message = "Terjadi kesalahan pada server. Silakan coba lagi.";
+        }
     }
 }
 ?>
-
 <!doctype html>
-<html lang="en">
+<html lang="id">
     <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Login | Dino'sJEPRET</title>
-    <link rel="icon" href="img/logo.png" />
+    <link rel="icon" type="image/png" href="img/logo-dino.png" />
     <link
       rel="stylesheet"
       href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.13.2/font/bootstrap-icons.min.css"
     />
-
     <link
       href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css"
       rel="stylesheet"
@@ -89,39 +72,60 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
       crossorigin="anonymous"
     />
     </head>
-    <body class="bg-danger-subtle"> 
+    <body class="bg-danger-subtle">
 
     <div class="container mt-5 pt-5">
         <div class="row">
-            <div class="col-12 col-sm-8 col-md-6 m-auto">
+            <div class="col-12 col-sm-8 col-md-6 col-lg-5 m-auto">
                 <div class="card border-0 shadow rounded-5">
-                    <div class="card-body">
+                    <div class="card-body p-4 p-md-5">
                         <div class="text-center mb-3">
                             <i class="bi bi-person-circle h1 display-4"></i>
-                            <p>Dino'sJEPRET</p>
+                            <p class="mb-0 fw-semibold">Dino'sJEPRET</p>
+                            <small class="text-muted">Silakan login untuk mengelola jurnal &amp; galeri</small>
                             <hr />
                         </div>
-                        <form action="" method="post" id="loginForm">
+
+                        <?php if ($error_message !== ''): ?>
+                            <div class="alert alert-danger alert-dismissible fade show rounded-4" role="alert">
+                                <i class="bi bi-exclamation-triangle-fill me-2"></i>
+                                <?= htmlspecialchars($error_message, ENT_QUOTES, 'UTF-8') ?>
+                                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                            </div>
+                        <?php endif; ?>
+
+                        <form action="" method="post" id="loginForm" novalidate>
                             <input
                             type="text"
                             name="user"
                             id="user"
-                            class="form-control my-4 py-2 rounded-4"
+                            class="form-control my-3 py-2 rounded-4"
                             placeholder="Username"
+                            value="<?= htmlspecialchars($username_value, ENT_QUOTES, 'UTF-8') ?>"
+                            autocomplete="username"
+                            required
                             />
-                            
+
                             <input
                             type="password"
                             name="pass"
                             id="pass"
-                            class="form-control my-4 py-2 rounded-4"
+                            class="form-control my-3 py-2 rounded-4"
                             placeholder="Password"
+                            autocomplete="current-password"
+                            required
                             />
-                            
+
                             <div class="text-center my-3 d-grid">
-                            <button class="btn btn-danger rounded-4">Login</button>
+                                <button type="submit" class="btn btn-danger rounded-4 py-2">Login</button>
                             </div>
                         </form>
+
+                        <div class="text-center mt-3">
+                            <a href="index.php" class="text-decoration-none text-secondary small">
+                                <i class="bi bi-arrow-left me-1"></i>Kembali ke halaman utama
+                            </a>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -131,23 +135,19 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
     <script>
     document.getElementById("loginForm").addEventListener("submit", function(event) {
         const user = document.getElementById("user").value.trim();
-        const pass = document.getElementById("pass").value.trim();  
+        const pass = document.getElementById("pass").value.trim();
 
-        // Cek username kosong
         if (user === "") {
             alert("Username tidak boleh kosong!");
-            event.preventDefault(); // stop submit (stop kirim data dari form ke server)
+            event.preventDefault();
             return;
         }
 
-        // Cek password kosong
         if (pass === "") {
             alert("Password tidak boleh kosong!");
-            event.preventDefault(); // stop submit (stop kirim data dari form ke server)
+            event.preventDefault();
             return;
         }
-
-        // Jika lolos semua validasi, form akan submit (kirim data dari form ke server)
     });
     </script>
 
@@ -155,6 +155,6 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
       src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js"
       integrity="sha384-FKyoEForCGlyvwx9Hj09JcYn3nv7wiPVlz7YYwJrWVcXK/BmnVDxM+D2scQbITxI"
       crossorigin="anonymous"
-    ></script> 
+    ></script>
     </body>
 </html>
