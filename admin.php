@@ -1,18 +1,21 @@
-
 <?php
 // memulai session
 session_start();
 
 // memanggil koneksi database
-include "connection.php";
+require_once "connection.php";
 
 // memeriksa apakah user sudah login
 if (!isset($_SESSION['username'])) {
     header("location:login.php");
     exit;
 }
-?>
 
+// Whitelist halaman yang diizinkan untuk mencegah Local File Inclusion (LFI)
+$allowed_pages = ['dashboard', 'article', 'gallery'];
+$requested_page = isset($_GET['page']) ? strtolower(trim((string) $_GET['page'])) : 'dashboard';
+$page = in_array($requested_page, $allowed_pages, true) ? $requested_page : 'dashboard';
+?>
 <!doctype html>
 <html lang="id">
 <head>
@@ -21,7 +24,7 @@ if (!isset($_SESSION['username'])) {
 
     <title>Dino'sJEPRET | Admin</title>
 
-    <link rel="icon" href="img/logo-dino.png" />
+    <link rel="icon" type="image/png" href="img/logo-dino.png" />
 
     <link
         rel="stylesheet"
@@ -66,14 +69,20 @@ if (!isset($_SESSION['username'])) {
                 <ul class="navbar-nav ms-auto mb-2 mb-lg-0 text-dark">
 
                     <li class="nav-item">
-                        <a class="nav-link" href="admin.php?page=dashboard">
+                        <a class="nav-link<?= $page === 'dashboard' ? ' active fw-semibold' : '' ?>" href="admin.php?page=dashboard">
                             Dashboard
                         </a>
                     </li>
 
                     <li class="nav-item">
-                        <a class="nav-link" href="admin.php?page=article">
+                        <a class="nav-link<?= $page === 'article' ? ' active fw-semibold' : '' ?>" href="admin.php?page=article">
                             Article
+                        </a>
+                    </li>
+
+                    <li class="nav-item">
+                        <a class="nav-link<?= $page === 'gallery' ? ' active fw-semibold' : '' ?>" href="admin.php?page=gallery">
+                            Gallery
                         </a>
                     </li>
 
@@ -86,7 +95,7 @@ if (!isset($_SESSION['username'])) {
                             data-bs-toggle="dropdown"
                             aria-expanded="false"
                         >
-                            <?= htmlspecialchars($_SESSION['username']) ?>
+                            <?= htmlspecialchars($_SESSION['username'], ENT_QUOTES, 'UTF-8') ?>
                         </a>
 
                         <ul class="dropdown-menu">
@@ -110,16 +119,19 @@ if (!isset($_SESSION['username'])) {
     <section id="content" class="p-5 flex-grow-1">
 		<div class="container">
 
+			<?php if ($requested_page !== $page): ?>
+				<div class="alert alert-warning alert-dismissible fade show" role="alert">
+					Halaman yang diminta tidak valid. Dialihkan ke Dashboard.
+					<button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+				</div>
+			<?php endif; ?>
+
+			<h4 class="lead display-6 pb-2 border-bottom border-danger-subtle text-capitalize">
+				<?= htmlspecialchars($page, ENT_QUOTES, 'UTF-8') ?>
+			</h4>
+
 			<?php
-			if (isset($_GET['page'])) {
-				$page = $_GET['page'];
-			} else {
-				$page = "dashboard";
-			}
-
-			echo '<h4 class="lead display-6 pb-2 border-bottom border-danger-subtle">' . $page . '</h4>';
-
-			include($page . ".php");
+			include __DIR__ . '/' . $page . '.php';
 			?>
 
 		</div>
