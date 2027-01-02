@@ -1,6 +1,19 @@
 <?php
 //menyertakan code dari file koneksi
 include "connection.php";
+require_once "public_helper.php";
+
+$daftar_artikel = ambil_artikel_publik($conn);
+$daftar_tag = ambil_tag_terpakai($conn);
+
+// bulan untuk kalender mood: pilihan pengunjung, atau bulan terbaru yang punya artikel
+$bulan_tersedia = ambil_bulan_tersedia($conn);
+$bulan_dipilih = $_GET['bulan'] ?? '';
+if (!in_array($bulan_dipilih, $bulan_tersedia, true)) {
+    $bulan_dipilih = $bulan_tersedia[0] ?? '';
+}
+
+$daftar_foto = $conn->query("SELECT * FROM gallery ORDER BY tanggal DESC")->fetch_all(MYSQLI_ASSOC);
 ?>
 
 <!doctype html>
@@ -402,6 +415,7 @@ include "connection.php";
       border-color: #514744; color: #f0e5e0; 
     }
   </style>
+  <link rel="stylesheet" href="assets/css/ai-ui.css">
 </head>
 <body>
   <!-- nav begin -->
@@ -415,12 +429,15 @@ include "connection.php";
         <span class="navbar-toggler-icon"></span>
       </button>
       <div class="collapse navbar-collapse" id="mainNav">
-        <ul class="navbar-nav ms-auto gap-lg-4">
+        <ul class="navbar-nav ms-auto gap-lg-1 gap-xl-3">
           <li class="nav-item">
             <a class="nav-link" href="#hero">Home</a>
           </li>
           <li class="nav-item">
             <a class="nav-link" href="#article">Article</a>
+          </li>
+          <li class="nav-item">
+            <a class="nav-link" href="#mood-calendar">Mood</a>
           </li>
           <li class="nav-item">
             <a class="nav-link" href="#gallery">Gallery</a>
@@ -435,12 +452,12 @@ include "connection.php";
             <a class="nav-link" href="login.php" target="_blank">Login</a>
           </li>
           <li class="nav-item">
-            <button type="button" class="btn btn-dark btn-sm" onclick="ubahTema('dark')">
+            <button type="button" class="btn btn-dark btn-sm text-nowrap" onclick="ubahTema('dark')">
               <i class="bi bi-moon-fill me-1" aria-hidden="true"></i>Dark
             </button>
           </li>
           <li class="nav-item">
-            <button type="button" class="btn btn-warning btn-sm" onclick="ubahTema('light')">
+            <button type="button" class="btn btn-warning btn-sm text-nowrap" onclick="ubahTema('light')">
               <i class="bi bi-sun-fill me-1" aria-hidden="true"></i>Light
             </button>
           </li>
@@ -499,51 +516,71 @@ include "connection.php";
         Seluruh koleksi foto Dino yang lolos sensor (harap dipahami), lengkap dengan catatan berdasarkan isi fotonya.
       </p>
 
-      <?php
-      $sql = "SELECT * FROM article ORDER BY tanggal DESC";
-      $hasil = $conn->query($sql);
-      ?>
+      <?php if ($daftar_tag): ?>
+      <div id="tagFilter" class="tag-filter-bar" role="group" aria-label="Filter artikel berdasarkan tag">
+        <button type="button" class="tag-pill active" data-tag="" aria-pressed="true">Semua</button>
+        <?php foreach ($daftar_tag as $tag): ?>
+        <button type="button" class="tag-pill" data-tag="<?= e($tag) ?>" aria-pressed="false"><?= e($tag) ?></button>
+        <?php endforeach; ?>
+      </div>
+      <?php endif; ?>
+      <p id="filterStatus" class="visually-hidden" role="status"></p>
 
-      <div class="row row-cols-1 row-cols-md-3 g-4 justify-content-center text-start">
+      <div id="articleGrid" class="row row-cols-1 row-cols-md-3 g-4 justify-content-center text-start">
 
-        <?php
-        while($row = $hasil->fetch_assoc()){
-        ?>
-
-        <div class="col">
-          <article class="card article-card h-100">
-            <div class="article-photo">
-              <img src="img/<?= htmlspecialchars($row['gambar']); ?>"
-                  class="photo"
-                  alt="<?= htmlspecialchars($row['judul']); ?>"
-                  loading="lazy">
-              <span class="article-watermark">Dijepret using Vivo V25E</span>
-            </div>
-            <div class="card-body">
-              <p class="article-meta">
-                  <?= htmlspecialchars($row['tanggal']); ?>
-              </p>
-              <h3 class="card-title">
-                  <?= htmlspecialchars($row['judul']); ?>
-              </h3>
-              <p class="card-text">
-                  <?= htmlspecialchars($row['isi']); ?>
-              </p>
-            </div>
-            <div class="card-footer">
-                Oleh <?= htmlspecialchars($row['username']); ?>
-            </div>
-          </article>
-        </div>
-
-        <?php
-        }
-        ?>
+        <?php tampilkan_daftar_artikel($daftar_artikel, PESAN_ARTIKEL_KOSONG); ?>
 
       </div>
     </div>
   </section>
   <!-- article end -->
+
+  <!-- mood calendar begin -->
+  <section id="mood-calendar" class="mood-section text-center p-5">
+    <div class="container-fluid mood-inner">
+      <p class="mood-kicker mb-3">SUASANA HATI DINO</p>
+      <h2 class="mood-heading fw-bold pb-3 mb-2">Kalender Mood</h2>
+      <p class="mood-intro mx-auto mb-5">
+        Mood dari setiap catatan Dino dalam satu bulan. Pilih tanggal berwarna untuk melihat ceritanya.
+      </p>
+
+      <?php if ($bulan_dipilih === ''): ?>
+      <p class="article-empty mb-0">Kalender akan terisi setelah ada artikel pertama.</p>
+      <?php else: ?>
+      <div class="mood-toolbar">
+        <form method="get" action="index.php#mood-calendar" class="d-flex align-items-center gap-2">
+          <label for="pilihBulan" class="fw-semibold">Bulan</label>
+          <select id="pilihBulan" name="bulan" class="form-select">
+            <?php foreach ($bulan_tersedia as $bulan): ?>
+            <option value="<?= e($bulan) ?>"<?= $bulan === $bulan_dipilih ? ' selected' : '' ?>><?= e(bulan_indonesia($bulan)) ?></option>
+            <?php endforeach; ?>
+          </select>
+          <noscript><button type="submit" class="btn btn-dark btn-sm">Tampilkan</button></noscript>
+        </form>
+        <ul class="mood-legend" aria-label="Keterangan warna mood">
+          <?php foreach (LABEL_MOOD as $mood => $label): ?>
+          <li class="mood-badge mood-<?= $mood ?>"><i class="bi <?= IKON_MOOD[$mood] ?>" aria-hidden="true"></i><?= $label ?></li>
+          <?php endforeach; ?>
+        </ul>
+      </div>
+
+      <div id="moodPanel">
+        <?php tampilkan_kalender_mood($bulan_dipilih, ambil_mood_bulanan($conn, $bulan_dipilih)); ?>
+
+        <?php $refleksi = ambil_refleksi($conn, $bulan_dipilih); ?>
+        <div class="reflection-card">
+          <h3>Refleksi <?= e(bulan_indonesia($bulan_dipilih)) ?></h3>
+          <?php if ($refleksi !== ''): ?>
+          <p><?= nl2br(e($refleksi)) ?></p>
+          <?php else: ?>
+          <p class="reflection-empty">Belum ada refleksi AI untuk bulan ini.</p>
+          <?php endif; ?>
+        </div>
+      </div>
+      <?php endif; ?>
+    </div>
+  </section>
+  <!-- mood calendar end -->
 
   <!-- gallery begin -->
   <section id="gallery" class="gallery-section text-center p-5">
@@ -553,90 +590,41 @@ include "connection.php";
       <p class="gallery-intro mb-5">
         Semua foto ditampilkan dalam slideshow berjalan. Silakan dinikmati.
       </p>
+      <?php if (!$daftar_foto): ?>
+      <p class="article-empty mb-0">Belum ada foto di gallery. Silakan kembali lagi nanti.</p>
+      <?php else: ?>
       <div id="photoGallery" class="carousel slide gallery-frame" data-bs-ride="carousel" data-bs-interval="5000">
+        <?php if (count($daftar_foto) > 1): ?>
         <div class="carousel-indicators">
-          <button type="button" data-bs-target="#photoGallery" data-bs-slide-to="0" class="active" aria-current="true" aria-label="Foto 1"></button>
-          <button type="button" data-bs-target="#photoGallery" data-bs-slide-to="1" aria-label="Foto 2"></button>
-          <button type="button" data-bs-target="#photoGallery" data-bs-slide-to="2" aria-label="Foto 3"></button>
-          <button type="button" data-bs-target="#photoGallery" data-bs-slide-to="3" aria-label="Foto 4"></button>
-          <button type="button" data-bs-target="#photoGallery" data-bs-slide-to="4" aria-label="Foto 5"></button>
-          <button type="button" data-bs-target="#photoGallery" data-bs-slide-to="5" aria-label="Foto 6"></button>
-          <button type="button" data-bs-target="#photoGallery" data-bs-slide-to="6" aria-label="Foto 7"></button>
-          <button type="button" data-bs-target="#photoGallery" data-bs-slide-to="7" aria-label="Foto 8"></button>
+          <?php foreach ($daftar_foto as $i => $foto): ?>
+          <button type="button" data-bs-target="#photoGallery" data-bs-slide-to="<?= $i ?>"<?= $i === 0 ? ' class="active" aria-current="true"' : '' ?> aria-label="Foto <?= $i + 1 ?>"></button>
+          <?php endforeach; ?>
         </div>
+        <?php endif; ?>
         <div class="carousel-inner h-100">
-          <div class="carousel-item gallery-item active" style="--slide-image: url('img/IMG_20230613_082317.jpg')">
-            <img src="img/IMG_20230613_082317.jpg" class="gallery-image" alt="Pemandangan lapangan basket dari balik pagar besi">
+          <?php foreach ($daftar_foto as $i => $foto): ?>
+          <?php $src = 'img/' . rawurlencode(basename($foto['gambar'])); ?>
+          <div class="carousel-item gallery-item<?= $i === 0 ? ' active' : '' ?>" style="--slide-image: url('<?= e($src) ?>')">
+            <img src="<?= e($src) ?>" class="gallery-image" alt="<?= e($foto['alt_text'] !== '' ? $foto['alt_text'] : $foto['judul']) ?>" loading="lazy">
             <div class="gallery-caption">
-              <p class="gallery-meta">School · 13 Juni 2023</p>
-              <h3 class="gallery-title">The Basket Ball Backyard Through the Iron Net</h3>
+              <p class="gallery-meta"><?= e($foto['kategori']) ?> · <?= e(tanggal_indonesia($foto['tanggal'])) ?></p>
+              <h3 class="gallery-title"><?= e($foto['judul']) ?></h3>
               <span class="photo-watermark">Dijepret using Vivo V25E</span>
             </div>
           </div>
-
-          <div class="carousel-item gallery-item" style="--slide-image: url('img/IMG_20230924_061703.jpg')">
-            <img src="img/IMG_20230924_061703.jpg" class="gallery-image" alt="Buah pinus dan daun kering disinari matahari pagi">
-            <div class="gallery-caption">
-              <p class="gallery-meta">Alam · 24 September 2023</p>
-              <h3 class="gallery-title">A Pinecone's Morning Light</h3>
-              <span class="photo-watermark">Dijepret using Vivo V25E</span>
-            </div>
-          </div>
-
-          <div class="carousel-item gallery-item" style="--slide-image: url('img/IMG_20230924_173158.jpg')">
-            <img src="img/IMG_20230924_173158.jpg" class="gallery-image" alt="Mural warna-warni di lorong Kota Lama">
-            <div class="gallery-caption">
-              <p class="gallery-meta">Arsitektur · 24 September 2023</p>
-              <h3 class="gallery-title">Graffiti's Over The Kota Lama's Street</h3>
-              <span class="photo-watermark">Dijepret using Vivo V25E</span>
-            </div>
-          </div>
-
-          <div class="carousel-item gallery-item" style="--slide-image: url('img/IMG_20240712_173626.jpg')">
-            <img src="img/IMG_20240712_173626.jpg" class="gallery-image" alt="Awan putih dan garis laut di pantai Kuta">
-            <div class="gallery-caption">
-              <p class="gallery-meta">Laut · 12 Juli 2024</p>
-              <h3 class="gallery-title">Kuta's Sky, Crowded</h3>
-              <span class="photo-watermark">Dijepret using Vivo V25E</span>
-            </div>
-          </div>
-
-          <div class="carousel-item gallery-item" style="--slide-image: url('img/IMG_20240713_103207.jpg')">
-            <img src="img/IMG_20240713_103207.jpg" class="gallery-image" alt="Bangunan pura dengan ornamen berwarna emas">
-            <div class="gallery-caption">
-              <p class="gallery-meta">Arsitektur · 13 Juli 2024</p>
-              <h3 class="gallery-title">Story of The Pura</h3>
-              <span class="photo-watermark">Dijepret using Vivo V25E</span>
-            </div>
-          </div>
-
-          <div class="carousel-item gallery-item" style="--slide-image: url('img/IMG_20240713_172235.jpg')">
-            <img src="img/IMG_20240713_172235.jpg" class="gallery-image" alt="Patung di tengah taman hijau dan kolam">
-            <div class="gallery-caption">
-              <p class="gallery-meta">Taman · 13 Juli 2024</p>
-              <h3 class="gallery-title">A Quiet Garden Corner</h3>
-              <span class="photo-watermark">Dijepret using Vivo V₂₅E</span>
-            </div>
-          </div>
-
-          <div class="carousel-item gallery-item" style="--slide-image: url('img/IMG_20241110_204839.jpg')">
-            <img src="img/IMG_20241110_204839.jpg" class="gallery-image" alt="Akuarium biru dengan ikan dan terumbu karang">
-            <div class="gallery-caption">
-              <p class="gallery-meta">Hewan · 10 November 2024</p>
-              <h3 class="gallery-title">A Blue World Underwater</h3>
-              <span class="photo-watermark">Dijepret using Vivo V₂₅E</span>
-            </div>
-          </div>
-          <div class="carousel-item gallery-item" style="--slide-image: url('img/IMG_20250131_111430_first.jpg')"><img src="img/IMG_20250131_111430_first.jpg" class="gallery-image" alt="Kucing putih bercorak hitam duduk di pot tanaman"><div class="gallery-caption"><p class="gallery-meta">Hewan · 31 Januari 2025</p><h3 class="gallery-title">Meongnya Dino</h3><span class="photo-watermark">Dijepret using Vivo V25E</span></div></div>
+          <?php endforeach; ?>
         </div>
 
+        <?php if (count($daftar_foto) > 1): ?>
         <button class="carousel-control-prev" type="button" data-bs-target="#photoGallery" data-bs-slide="prev" aria-label="Foto sebelumnya">
           <span class="carousel-control-prev-icon" aria-hidden="true"></span>
           <span class="visually-hidden">Previous</span></button>
         <button class="carousel-control-next" type="button" data-bs-target="#photoGallery" data-bs-slide="next" aria-label="Foto berikutnya">
           <span class="carousel-control-next-icon" aria-hidden="true"></span>
           <span class="visually-hidden">Next</span></button>
+        <?php endif; ?>
       </div>
+      <?php endif; ?>
     </div>
   </section>
   <!-- gallery end -->
@@ -857,6 +845,96 @@ include "connection.php";
   <script>
     function ubahTema(tema) {
       document.body.classList.toggle("dark-theme", tema === "dark");
+    }
+  </script>
+  <script>
+    // Filter artikel berdasarkan tag tanpa memuat ulang halaman
+    const articleSection = document.getElementById("article");
+    const articleGrid = document.getElementById("articleGrid");
+    const filterStatus = document.getElementById("filterStatus");
+    let permintaanFilter = null;
+
+    async function filterArtikel(tag) {
+      // batalkan permintaan sebelumnya agar hasil lama tidak menimpa pilihan terbaru
+      if (permintaanFilter) {
+        permintaanFilter.abort();
+      }
+      const permintaan = new AbortController();
+      permintaanFilter = permintaan;
+      articleGrid.setAttribute("aria-busy", "true");
+
+      try {
+        const respons = await fetch("article_filter.php?tag=" + encodeURIComponent(tag), { signal: permintaan.signal });
+        if (!respons.ok) {
+          throw new Error("HTTP " + respons.status);
+        }
+        articleGrid.innerHTML = await respons.text();
+
+        document.querySelectorAll("#tagFilter .tag-pill").forEach(function (pill) {
+          const aktif = pill.dataset.tag === tag;
+          pill.classList.toggle("active", aktif);
+          pill.setAttribute("aria-pressed", aktif);
+        });
+        const jumlah = articleGrid.querySelectorAll(".article-card").length;
+        filterStatus.textContent = jumlah + " artikel ditampilkan" + (tag ? " untuk tag " + tag : "");
+        filterStatus.className = "visually-hidden";
+      } catch (error) {
+        if (error.name === "AbortError") {
+          return;
+        }
+        filterStatus.textContent = "Artikel gagal difilter. Periksa koneksi lalu coba lagi.";
+        filterStatus.className = "article-empty";
+      }
+      articleGrid.removeAttribute("aria-busy");
+    }
+
+    articleSection.addEventListener("click", async function (event) {
+      const tombol = event.target.closest(".tag-pill, .tag-chip");
+      if (!tombol) {
+        return;
+      }
+      const dariKartu = tombol.classList.contains("tag-chip");
+      await filterArtikel(tombol.dataset.tag);
+      if (dariKartu) {
+        document.getElementById("tagFilter").scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    });
+  </script>
+  <script>
+    // Kalender mood: buka detail tanggal dan ganti bulan tanpa memuat ulang halaman
+    const moodPanel = document.getElementById("moodPanel");
+    const pilihBulan = document.getElementById("pilihBulan");
+
+    if (moodPanel && pilihBulan) {
+      moodPanel.addEventListener("click", function (event) {
+        const sel = event.target.closest("button.mood-day-cell");
+        if (!sel) {
+          return;
+        }
+        const buka = sel.getAttribute("aria-expanded") !== "true";
+        moodPanel.querySelectorAll("button.mood-day-cell").forEach(function (lain) {
+          const aktif = lain === sel && buka;
+          lain.setAttribute("aria-expanded", aktif);
+          document.getElementById(lain.getAttribute("aria-controls")).hidden = !aktif;
+        });
+      });
+
+      pilihBulan.addEventListener("change", async function () {
+        const bulan = pilihBulan.value;
+        try {
+          const respons = await fetch("index.php?bulan=" + encodeURIComponent(bulan));
+          if (!respons.ok) {
+            throw new Error("HTTP " + respons.status);
+          }
+          const halaman = new DOMParser().parseFromString(await respons.text(), "text/html");
+          // abaikan jawaban lama jika pengunjung sudah memilih bulan lain
+          if (pilihBulan.value === bulan) {
+            moodPanel.innerHTML = halaman.getElementById("moodPanel").innerHTML;
+          }
+        } catch (error) {
+          pilihBulan.form.submit();
+        }
+      });
     }
   </script>
 </body>
